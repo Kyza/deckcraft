@@ -132,7 +132,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_text_or_shapes,
             font_dialog
         ),
-        cmd!("format.textShadow", "Text Shadow", ["Home", "Font"], None, "{on?: bool}", has_text_or_shapes, text_shadow),
+        cmd!(
+            "format.textShadow",
+            "Text Shadow",
+            ["Home", "Font"],
+            None,
+            "{on?: bool, shadow?: none|outer|bottom|center|inner|perspective|{color, blur, dist, dir, inner}, shadowProps?: {color, transparency (0–1), size (0.01–2), blur (pt), dist (pt), dir (°)}} — `{}` flips the shadow, `shadowProps` changes the shadow in effect",
+            has_text_or_shapes,
+            text_shadow
+        ),
         cmd!(
             "format.textOutline",
             "Text Outline",
@@ -437,6 +445,22 @@ mod tests {
         assert!(props(&s).underline.is_none());
         s.execute("edit.deselect", &json!({})).unwrap();
         assert!(s.execute("format.fontDialog", &json!({"bold": true})).is_err());
+    }
+
+    /// The pane's Text Shadow controls need one command that takes a preset and the detail fields,
+    /// and a bare `{}` keeps flipping the shadow on and off for the ribbon button.
+    #[test]
+    fn text_shadow_takes_a_preset_and_its_properties() {
+        let mut s = shape();
+        s.execute("format.textShadow", &json!({"shadow": "bottom"})).unwrap();
+        let sh = props(&s).shadow.expect("a shadow after a preset");
+        assert_eq!(sh.dir, 90.0, "the bottom preset points straight down");
+        s.execute("format.textShadow", &json!({"shadowProps": {"blur": 12.0, "dist": 8.0, "dir": 270.0, "transparency": 0.25}})).unwrap();
+        let sh = props(&s).shadow.expect("the property change keeps a shadow");
+        assert_eq!((sh.blur, sh.dist, sh.dir), (12.0, 8.0, 270.0));
+        assert!((sh.color.alpha() - 0.75).abs() < 0.01, "25% transparency leaves 75% opacity: {}", sh.color.alpha());
+        s.execute("format.textShadow", &json!({})).unwrap();
+        assert!(props(&s).shadow.is_none(), "`{{}}` flips the shadow off");
     }
 
     fn para(s: &Session) -> ParaProps {

@@ -1,11 +1,16 @@
 use super::{
     Line, Result, Session, Value, bad, color_param, current_run, ed, edit_shapes, f64_or, format_body, format_run, json, ok, on_param, str_param,
 };
+use crate::cmd::shape::{apply_shadow_props, shadow_preset};
+use deckcraft_color::ColorTransform;
+use deckcraft_model::ColorRef;
+use deckcraft_model::style::Shadow;
 
-pub(super) fn text_shadow(s: &mut Session, p: &Value) -> Result<Value> {
-    let v = on_param(p, Some(current_run(s).shadow.is_some()));
-    let sh = deckcraft_model::style::Shadow {
-        color: deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::BLACK).with(deckcraft_color::ColorTransform::Alpha(43000)),
+/// The shadow text gets when it is switched on, and the base the property fields change: 3 pt
+/// blur, 2 pt down-right, black at 57% opacity.
+fn default_shadow() -> Shadow {
+    Shadow {
+        color: ColorRef::rgb(deckcraft_color::Rgba::BLACK).with(ColorTransform::Alpha(43000)),
         blur: 3.0,
         dist: 2.0,
         dir: 45.0,
@@ -16,8 +21,36 @@ pub(super) fn text_shadow(s: &mut Session, p: &Value) -> Result<Value> {
         ky: 0.0,
         align: String::new(),
         rotate_with_shape: false,
-    };
-    format_run(s, &move |r| r.shadow = if v { Some(sh.clone()) } else { None })
+    }
+}
+
+/// Text Effects ▸ Shadow: `{on?}` flips it; `{shadow}` is a preset (none, outer, bottom, center,
+/// inner, perspective) or an object, and `{shadowProps}` changes colour, transparency, size,
+/// blur, distance and angle on the shadow in effect.
+pub(super) fn text_shadow(s: &mut Session, p: &Value) -> Result<Value> {
+    let preset: Option<Option<Shadow>> = p.get("shadow").and_then(shadow_preset);
+    let on = p.get("on").and_then(Value::as_bool);
+    let props = p.get("shadowProps").filter(|v| v.is_object()).cloned();
+    // The ribbon calls `{}`: flip whatever the selection has.
+    let toggle = preset.is_none() && on.is_none() && props.is_none();
+    let toggle_to = on_param(p, Some(current_run(s).shadow.is_some()));
+    format_run(s, &move |r| {
+        if let Some(x) = &preset {
+            r.shadow.clone_from(x);
+        } else if toggle {
+            r.shadow = if toggle_to { Some(default_shadow()) } else { None };
+        } else if on == Some(true) {
+            r.shadow.get_or_insert_with(default_shadow);
+        } else if on == Some(false) {
+            r.shadow = None;
+        }
+        // A property change with no shadow yet starts from the default one.
+        if let Some(v) = &props {
+            let mut x = r.shadow.take().unwrap_or_else(default_shadow);
+            apply_shadow_props(&mut x, v);
+            r.shadow = Some(x);
+        }
+    })
 }
 
 pub(super) fn text_outline(s: &mut Session, p: &Value) -> Result<Value> {

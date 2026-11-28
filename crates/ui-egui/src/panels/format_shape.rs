@@ -46,10 +46,62 @@ fn format_tabs(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::Shape) {
     });
 }
 
+/// Text Effects ▸ Shadow for the selection's text: presets plus colour, transparency, blur, angle
+/// and distance. Text draws an outer shadow only, so the inner and perspective presets are not
+/// offered, and there is no Size field (it scales a shape's silhouette, which text has none of).
+fn text_shadow_section(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::Shape) {
+    ui.label(egui::RichText::new("Text Shadow").font(theme::bold(13.0)));
+    let shadow = text_shadow_of(sh);
+    let current = shadow.as_ref().map_or("none", effect_presets::preset_id_of);
+    if let Some(v) = effect_presets::shadow_row(ui, current, true) {
+        run(app, "format.textShadow", json!({"shadow": v}));
+    }
+    let Some(sw) = shadow else { return };
+    color_button(app, ui, "Color", None, |c| ("format.textShadow".into(), json!({"shadowProps": {"color": c.as_ref().map(cref_param)}})));
+    fx_slider(
+        app,
+        ui,
+        ("text-shadow", sh.id.0, "t"),
+        "Transparency",
+        (1.0 - sw.color.alpha()) * 100.0,
+        0.0..=100.0,
+        "%",
+        "format.textShadow",
+        |v| json!({"shadowProps": {"transparency": v * 0.01}}),
+    );
+    fx_slider(
+        app,
+        ui,
+        ("text-shadow", sh.id.0, "b"),
+        "Blur",
+        sw.blur,
+        0.0..=100.0,
+        " pt",
+        "format.textShadow",
+        |v| json!({"shadowProps": {"blur": v}}),
+    );
+    fx_slider(app, ui, ("text-shadow", sh.id.0, "a"), "Angle", sw.dir, 0.0..=359.0, "°", "format.textShadow", |v| json!({"shadowProps": {"dir": v}}));
+    fx_slider(
+        app,
+        ui,
+        ("text-shadow", sh.id.0, "d"),
+        "Distance",
+        sw.dist,
+        0.0..=200.0,
+        " pt",
+        "format.textShadow",
+        |v| json!({"shadowProps": {"dist": v}}),
+    );
+}
+
 fn effects_tab(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::Shape) {
-    ui.label(egui::RichText::new("Shadow").font(theme::bold(13.0)));
+    if has_text(sh) {
+        text_shadow_section(app, ui, sh);
+        ui.add_space(6.0);
+    }
+    ui.label(egui::RichText::new("Shape Shadow").font(theme::bold(13.0)));
     let fx = sh.effects.clone().unwrap_or_default();
-    if let Some(v) = effect_presets::shadow_row(ui, effect_presets::shadow_preset_id(&fx)) {
+    if let Some(v) = effect_presets::shadow_row(ui, effect_presets::shadow_preset_id(&fx), false) {
         run(app, "shape.effects", json!({"shadow": v}));
     }
     let shadow = fx.inner_shadow.as_ref().or(fx.outer_shadow.as_ref());
@@ -63,14 +115,33 @@ fn effects_tab(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::Shape) {
             (1.0 - sw.color.alpha()) * 100.0,
             0.0..=100.0,
             "%",
-            "shadowProps",
-            "transparency",
-            0.01,
+            "shape.effects",
+            |v| json!({"shadowProps": {"transparency": v * 0.01}}),
         );
-        fx_slider(app, ui, ("shadow", sh.id.0, "s"), "Size", sw.sx * 100.0, 1.0..=200.0, "%", "shadowProps", "size", 0.01);
-        fx_slider(app, ui, ("shadow", sh.id.0, "b"), "Blur", sw.blur, 0.0..=100.0, " pt", "shadowProps", "blur", 1.0);
-        fx_slider(app, ui, ("shadow", sh.id.0, "a"), "Angle", sw.dir, 0.0..=359.0, "°", "shadowProps", "dir", 1.0);
-        fx_slider(app, ui, ("shadow", sh.id.0, "d"), "Distance", sw.dist, 0.0..=200.0, " pt", "shadowProps", "dist", 1.0);
+        fx_slider(
+            app,
+            ui,
+            ("shadow", sh.id.0, "s"),
+            "Size",
+            sw.sx * 100.0,
+            1.0..=200.0,
+            "%",
+            "shape.effects",
+            |v| json!({"shadowProps": {"size": v * 0.01}}),
+        );
+        fx_slider(app, ui, ("shadow", sh.id.0, "b"), "Blur", sw.blur, 0.0..=100.0, " pt", "shape.effects", |v| json!({"shadowProps": {"blur": v}}));
+        fx_slider(app, ui, ("shadow", sh.id.0, "a"), "Angle", sw.dir, 0.0..=359.0, "°", "shape.effects", |v| json!({"shadowProps": {"dir": v}}));
+        fx_slider(
+            app,
+            ui,
+            ("shadow", sh.id.0, "d"),
+            "Distance",
+            sw.dist,
+            0.0..=200.0,
+            " pt",
+            "shape.effects",
+            |v| json!({"shadowProps": {"dist": v}}),
+        );
     }
     ui.add_space(6.0);
     ui.label(egui::RichText::new("Reflection").font(theme::bold(13.0)));
@@ -90,13 +161,32 @@ fn effects_tab(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::Shape) {
             (1.0 - r.start_alpha) * 100.0,
             0.0..=100.0,
             "%",
-            "reflectionProps",
-            "transparency",
-            0.01,
+            "shape.effects",
+            |v| json!({"reflectionProps": {"transparency": v * 0.01}}),
         );
-        fx_slider(app, ui, ("refl", sh.id.0, "s"), "Size", r.end_pos * 100.0, 0.0..=100.0, "%", "reflectionProps", "size", 0.01);
-        fx_slider(app, ui, ("refl", sh.id.0, "d"), "Distance", r.dist, 0.0..=100.0, " pt", "reflectionProps", "dist", 1.0);
-        fx_slider(app, ui, ("refl", sh.id.0, "b"), "Blur", r.blur, 0.0..=100.0, " pt", "reflectionProps", "blur", 1.0);
+        fx_slider(
+            app,
+            ui,
+            ("refl", sh.id.0, "s"),
+            "Size",
+            r.end_pos * 100.0,
+            0.0..=100.0,
+            "%",
+            "shape.effects",
+            |v| json!({"reflectionProps": {"size": v * 0.01}}),
+        );
+        fx_slider(
+            app,
+            ui,
+            ("refl", sh.id.0, "d"),
+            "Distance",
+            r.dist,
+            0.0..=100.0,
+            " pt",
+            "shape.effects",
+            |v| json!({"reflectionProps": {"dist": v}}),
+        );
+        fx_slider(app, ui, ("refl", sh.id.0, "b"), "Blur", r.blur, 0.0..=100.0, " pt", "shape.effects", |v| json!({"reflectionProps": {"blur": v}}));
     }
     ui.add_space(6.0);
     ui.label(egui::RichText::new("Glow").font(theme::bold(13.0)));
@@ -104,7 +194,7 @@ fn effects_tab(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::Shape) {
     if let Some(r) = effect_presets::glow_row(ui, radius) {
         run(app, "shape.effects", json!({"glowProps": {"radius": r}}));
     }
-    fx_slider(app, ui, ("glow", sh.id.0, "r"), "Size", radius, 0.0..=150.0, " pt", "glowProps", "radius", 1.0);
+    fx_slider(app, ui, ("glow", sh.id.0, "r"), "Size", radius, 0.0..=150.0, " pt", "shape.effects", |v| json!({"glowProps": {"radius": v}}));
     if let Some(g) = &fx.glow {
         color_button(app, ui, "Color", None, |c| ("shape.effects".into(), json!({"glowProps": {"color": c.as_ref().map(cref_param)}})));
         fx_slider(
@@ -115,9 +205,8 @@ fn effects_tab(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::Shape) {
             (1.0 - g.color.alpha()) * 100.0,
             0.0..=100.0,
             "%",
-            "glowProps",
-            "transparency",
-            0.01,
+            "shape.effects",
+            |v| json!({"glowProps": {"transparency": v * 0.01}}),
         );
     }
     ui.label(egui::RichText::new("Soft Edges").font(theme::bold(13.0)));
@@ -548,8 +637,8 @@ fn line_details(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::Shape) {
     }
 }
 
-/// A slider for one property of a shape effect: shows `value` (in display units), and when the
-/// drag ends runs `shape.effects` with `{key: {prop: shown × scale}}`.
+/// A slider for one property of an effect: shows `value` (in display units) and, when the user
+/// edits it, runs `cmd` with the payload `payload(shown)`.
 #[allow(clippy::too_many_arguments)]
 fn fx_slider(
     app: &mut SlideApp,
@@ -559,9 +648,8 @@ fn fx_slider(
     value: f64,
     range: std::ops::RangeInclusive<f64>,
     suffix: &str,
-    key: &str,
-    prop: &str,
-    scale: f64,
+    cmd: &str,
+    payload: impl Fn(f64) -> serde_json::Value,
 ) {
     ui.horizontal(|ui| {
         let label = ui.add_sized(vec2(90.0, 20.0), egui::Label::new(label));
@@ -590,7 +678,7 @@ fn fx_slider(
                 d.remove::<f64>(sid);
                 d.remove::<bool>(edited_id);
             });
-            run(app, "shape.effects", json!({key: {prop: v * scale}}));
+            run(app, cmd, payload(v));
         }
     });
 }
@@ -757,6 +845,17 @@ fn three_d_options(app: &mut SlideApp, ui: &mut Ui, id: u32, raw: Option<&str>) 
     if ui.add_enabled(raw.is_some(), egui::Button::new("Reset 3-D")).clicked() {
         run(app, "shape.effects", json!({"threeD": {"reset": true}}));
     }
+}
+
+/// Whether the shape carries text the Format pane can format; an empty text body has nothing.
+fn has_text(sh: &deckcraft_model::Shape) -> bool {
+    sh.text.as_ref().is_some_and(|t| !t.text().trim().is_empty())
+}
+
+/// The shadow stored on the shape's first run that has one — what the pane's Text Shadow fields
+/// show and change.
+fn text_shadow_of(sh: &deckcraft_model::Shape) -> Option<deckcraft_model::style::Shadow> {
+    sh.text.as_ref().and_then(|t| t.paragraphs.iter().flat_map(|p| p.runs.iter()).find_map(|r| r.props.shadow.clone()))
 }
 
 /// The transparency (0–1) of a shape's first text run as stored on it.

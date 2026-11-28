@@ -19,9 +19,9 @@ mod freeform;
 mod picture;
 mod size;
 
-pub(crate) use appearance::gradient_param;
 pub use appearance::quick_style_for;
 use appearance::{adjust, change, effects, fill, line, picture_props, quick_style, smooth_corners};
+pub(crate) use appearance::{apply_shadow_props, gradient_param, shadow_preset};
 pub use freeform::freeform_path;
 use freeform::{connect, freeform, ink_to_shape, sites};
 use picture::{crop, media_options, picture_adjust, picture_change, picture_reset};

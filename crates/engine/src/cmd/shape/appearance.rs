@@ -319,7 +319,8 @@ pub(super) fn line(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-fn shadow_preset(v: &Value) -> Option<Option<Shadow>> {
+/// A shadow preset by name, or an object of raw properties; `None` value = no shadow.
+pub(crate) fn shadow_preset(v: &Value) -> Option<Option<Shadow>> {
     let black = |a: i32| ColorRef::rgb(Rgba::BLACK).with(ColorTransform::Alpha(a));
     let base = |inner: bool| Shadow {
         color: black(40000),
@@ -428,28 +429,7 @@ pub(super) fn effects(s: &mut Session, p: &Value) -> Result<Value> {
         if let Some(v) = &shadow_props {
             let slot = if e.inner_shadow.is_some() { &mut e.inner_shadow } else { &mut e.outer_shadow };
             let mut x = slot.take().or_else(|| shadow_preset(&json!("outer")).flatten()).ok_or_else(|| bad("shape.effects", "no shadow preset"))?;
-            if let Some(c) = v.get("color").and_then(color_value) {
-                let a = x.color.alpha();
-                x.color = with_alpha(c, a);
-            }
-            if let Some(t) = num(v, "transparency") {
-                x.color = with_alpha(x.color.clone(), 1.0 - t.clamp(0.0, 1.0));
-            }
-            if let Some(b) = num(v, "blur") {
-                x.blur = b.clamp(0.0, 100.0);
-            }
-            if let Some(d) = num(v, "dist") {
-                x.dist = d.clamp(0.0, 200.0);
-            }
-            if let Some(d) = num(v, "dir") {
-                x.dir = d.rem_euclid(360.0);
-            }
-            // PowerPoint's Size: 0–200%, both axes; a zero scale would collapse the shadow's matrix.
-            if let Some(z) = num(v, "size") {
-                let z = z.clamp(0.01, 2.0);
-                x.sx = z;
-                x.sy = z;
-            }
+            apply_shadow_props(&mut x, v);
             *slot = Some(x);
         }
         if let Some(v) = &glow_props {
@@ -497,6 +477,33 @@ pub(super) fn effects(s: &mut Session, p: &Value) -> Result<Value> {
 /// A finite number at `key` of an effect's properties.
 fn num(v: &Value, key: &str) -> Option<f64> {
     v.get(key).and_then(Value::as_f64).filter(|x| x.is_finite())
+}
+
+/// Applies PowerPoint's shadow property fields to `x`: colour, transparency, size, blur, distance
+/// and angle. Shared by `shape.effects` and `format.textShadow`, so both read the same keys.
+pub(crate) fn apply_shadow_props(x: &mut Shadow, v: &Value) {
+    if let Some(c) = v.get("color").and_then(color_value) {
+        let a = x.color.alpha();
+        x.color = with_alpha(c, a);
+    }
+    if let Some(t) = num(v, "transparency") {
+        x.color = with_alpha(x.color.clone(), 1.0 - t.clamp(0.0, 1.0));
+    }
+    if let Some(b) = num(v, "blur") {
+        x.blur = b.clamp(0.0, 100.0);
+    }
+    if let Some(d) = num(v, "dist") {
+        x.dist = d.clamp(0.0, 200.0);
+    }
+    if let Some(d) = num(v, "dir") {
+        x.dir = d.rem_euclid(360.0);
+    }
+    // PowerPoint's Size: 0–200%, both axes; a zero scale would collapse the shadow's matrix.
+    if let Some(z) = num(v, "size") {
+        let z = z.clamp(0.01, 2.0);
+        x.sx = z;
+        x.sy = z;
+    }
 }
 
 /// `c` with its alpha set to `a` (0–1); fully opaque drops the transform.

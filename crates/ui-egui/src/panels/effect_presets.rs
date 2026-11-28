@@ -22,23 +22,38 @@ pub(super) const SOFT_EDGES: [f64; 6] = [0.0, 1.0, 2.5, 5.0, 10.0, 25.0];
 
 /// The `shape.effects` shadow preset id that `fx`'s current shadow came from.
 pub(super) fn shadow_preset_id(fx: &Effects) -> &'static str {
-    if fx.inner_shadow.is_some() {
-        return "inner";
-    }
-    match &fx.outer_shadow {
+    match fx.inner_shadow.as_ref().or(fx.outer_shadow.as_ref()) {
+        Some(s) => preset_id_of(s),
         None => "none",
-        Some(s) if s.align == "bl" => "perspective",
-        Some(s) if s.dist == 0.0 => "center",
-        Some(s) if s.dir == 90.0 => "bottom",
-        Some(_) => "outer",
     }
 }
 
-/// A row of shadow preset tiles; returns the id of the one clicked.
-pub(super) fn shadow_row(ui: &mut Ui, current: &str) -> Option<&'static str> {
+/// The preset id a stored shadow came from; the inverse of the presets `shape.effects` writes.
+pub(super) fn preset_id_of(s: &deckcraft_model::style::Shadow) -> &'static str {
+    if s.inner {
+        return "inner";
+    }
+    if s.align == "bl" {
+        return "perspective";
+    }
+    if s.dist == 0.0 {
+        return "center";
+    }
+    if s.dir == 90.0 {
+        return "bottom";
+    }
+    "outer"
+}
+
+/// A row of shadow preset tiles; returns the id of the one clicked. `for_text` leaves out the
+/// presets text can't draw (an inner shadow, and the perspective skew).
+pub(super) fn shadow_row(ui: &mut Ui, current: &str, for_text: bool) -> Option<&'static str> {
     let mut picked = None;
     ui.horizontal_wrapped(|ui| {
         for (id, label) in SHADOWS {
+            if for_text && matches!(id, "inner" | "perspective") {
+                continue;
+            }
             if tile(ui, label, id == current, |p, r| paint_shadow(p, r, id)).clicked() {
                 picked = Some(id);
             }
